@@ -265,8 +265,8 @@
 		<pre
 			class="m-0 font-mono text-xs leading-normal break-words whitespace-pre-wrap [&_mark]:rounded-[2px] [&_mark]:bg-warning [&_mark]:px-px [&_mark]:text-black"
 			{@attach scrollToHit}>{#each pageSegments as segment, i (i)}{#if segment.mark}<mark
-						id={segment.first ? 'firsthit' : undefined}>{segment.text}</mark
-					>{:else}{segment.text}{/if}{/each}</pre>
+				id={segment.first ? 'firsthit' : undefined}>{segment.text}</mark
+			>{:else}{segment.text}{/if}{/each}</pre>
 	</Card.Root>
 
 	<section class="flex min-w-0 flex-col gap-2">
