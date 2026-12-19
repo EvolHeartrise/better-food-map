@@ -186,7 +186,7 @@ const storedVia = (db: D1Like) => (id: string) => getLocationById(db, id);
 test('single-field brand detach on a chain branch is rejected', async () => {
 	const db = freshDb();
 	await seed(db);
-	expect(
+	await expect(
 		assertLocationRefPatches(db, [{ id: 'branch-a', brand_id: null }], storedVia(db))
 	).rejects.toThrow(
 		'Patch for location "branch-a": brand_id: null would detach the brand but leave the ' +
@@ -199,7 +199,7 @@ test('cross-brand brand_id-only patch is rejected', async () => {
 	await seed(db);
 	// { brand_id: "brand-b" } alone would leave brand A's menu attached — the
 	// exact cross-brand link assertBrandMenuRefs exists to prevent.
-	expect(
+	await expect(
 		assertLocationRefPatches(db, [{ id: 'branch-a', brand_id: 'brand-b' }], storedVia(db))
 	).rejects.toThrow('Patch for location "branch-a": Menu "menu-a1" belongs to brand "brand-a"');
 });
@@ -210,7 +210,7 @@ test('menu_id-only patch validates against the stored brand', async () => {
 	// Same-brand regional menu swap: effective pair (brand-a, menu-a2) is valid.
 	await assertLocationRefPatches(db, [{ id: 'branch-a', menu_id: 'menu-a2' }], storedVia(db));
 	// Cross-brand menu swap: effective pair (brand-a, menu-b) is rejected.
-	expect(
+	await expect(
 		assertLocationRefPatches(db, [{ id: 'branch-a', menu_id: 'menu-b' }], storedVia(db))
 	).rejects.toThrow('Patch for location "branch-a": Menu "menu-b" belongs to brand "brand-b"');
 });
