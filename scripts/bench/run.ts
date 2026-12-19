@@ -1653,15 +1653,6 @@ export function parseCli(argv: string[]): CliArgs | { error: string } {
 		};
 	}
 
-	// The Agent SDK path serves a fixed submit_menu tool; a patch pass needs
-	// submit_corrections, so running it there would measure a different setup
-	// than the harness names. Reject up front rather than after pass 1 has spent.
-	if (backend === 'claude' && (spec?.passes.some((p) => p.submission === 'patch') ?? false)) {
-		return {
-			error: `--harness ${harness} is not supported with --backend claude (patch passes need the submit_corrections tool, which the Agent SDK path does not serve)`
-		};
-	}
-
 	return {
 		taskDir,
 		model,
@@ -1782,12 +1773,6 @@ async function executePass(opts: {
 	const isPatch = pass.submission === 'patch';
 	try {
 		if (cli.backend === 'claude') {
-			// parseCli rejects patch harnesses on this backend; guard against a
-			// future harness slipping one through, because silently running the
-			// pass with submit_menu would measure a different setup than named.
-			if (isPatch) {
-				throw new Error('patch passes are not supported on the claude backend');
-			}
 			const { runClaudeAgent } = await import('./run-claude');
 			return await runClaudeAgent({
 				model,
@@ -1797,7 +1782,8 @@ async function executePass(opts: {
 				effort: effort as EffortLevel | undefined,
 				transcript: passTranscript,
 				systemPrompt: pass.systemPrompt,
-				userPrompt: userMessage
+				userPrompt: userMessage,
+				patchPrevious: isPatch ? previous : undefined
 			});
 		}
 		return await runAgent({

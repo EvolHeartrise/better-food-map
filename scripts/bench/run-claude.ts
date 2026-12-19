@@ -5,10 +5,11 @@
  * Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`) so Claude-model benches
  * bill the user's logged-in Claude Code subscription instead of an API key.
  * The model gets NO built-in tools (no Bash/Read/WebFetch/file access): it is
- * locked to two in-process SDK MCP tools — `fetch_page` and `submit_menu` —
- * that reuse the EXACT same logic as the OpenRouter backend (fetchPage,
- * validateSubmission, applySubmitSanitation), and the SAME byte-identical
- * SYSTEM_PROMPT, so scores stay comparable across backends.
+ * locked to two in-process SDK MCP tools — `fetch_page` plus `submit_menu`
+ * (or, on a patch pass, `submit_corrections`) — that reuse the EXACT same
+ * logic as the OpenRouter backend (fetchPage, validateSubmission,
+ * applyCorrections, applySubmitSanitation), and the SAME byte-identical
+ * system prompts, so scores stay comparable across backends.
  *
  * The SDK `query()` call sits behind an injectable `queryFn` seam (mirroring
  * `openRouterChat`) so the pure parts — tool handlers, message mapping — are
@@ -24,8 +25,10 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { DIETARY_TAGS } from './lint';
 import type { CandidateMenu } from './score';
 import {
+	applyCorrections,
 	applySubmitSanitation,
 	fetchPage,
 	SYSTEM_PROMPT,
@@ -38,12 +41,23 @@ import type { SnapshotStore } from './snapshot-store';
 const MCP_SERVER_NAME = 'bench';
 const FETCH_PAGE_TOOL = 'fetch_page';
 const SUBMIT_MENU_TOOL = 'submit_menu';
+const SUBMIT_CORRECTIONS_TOOL = 'submit_corrections';
 const MAX_SUBMIT_ATTEMPTS = 3;
 
 /** The two — and only two — tools the bench model may call, MCP-namespaced. */
 export const CLAUDE_ALLOWED_TOOLS = [
 	`mcp__${MCP_SERVER_NAME}__${FETCH_PAGE_TOOL}`,
 	`mcp__${MCP_SERVER_NAME}__${SUBMIT_MENU_TOOL}`
+];
+
+/**
+ * The patch-pass tool set: fetch_page plus submit_corrections instead of
+ * submit_menu — mirroring the OpenRouter backend's PATCH_TOOLS swap, so a
+ * patch pass on either backend exposes the same two tool names.
+ */
+export const CLAUDE_ALLOWED_PATCH_TOOLS = [
+	`mcp__${MCP_SERVER_NAME}__${FETCH_PAGE_TOOL}`,
+	`mcp__${MCP_SERVER_NAME}__${SUBMIT_CORRECTIONS_TOOL}`
 ];
 
 /**
@@ -111,6 +125,29 @@ export function submitToolResult(state: ClaudeRunState, payload: unknown): CallT
 	return textResult({ ok: false, issues: submission.issues }, true);
 }
 
+/**
+ * submit_corrections handler (patch passes): validate the ops and apply them to
+ * the previous pass's candidate via the SAME applyCorrections the OpenRouter
+ * backend uses — one implementation of what a correction means. Issues come
+ * back for retry exactly like submit_menu; success sanitizes and captures the
+ * PATCHED result.
+ */
+export function submitCorrectionsToolResult(
+	state: ClaudeRunState,
+	previous: CandidateMenu,
+	payload: unknown
+): CallToolResult {
+	state.submitAttempts += 1;
+	const submission = applyCorrections(previous, payload);
+	if (submission.ok) {
+		applySubmitSanitation(submission.candidate);
+		state.candidate = submission.candidate;
+		state.done = true;
+		return textResult({ ok: true });
+	}
+	return textResult({ ok: false, issues: submission.issues }, true);
+}
+
 // --- SDK MCP server ------------------------------------------------------------
 
 const FETCH_PAGE_DESC =
@@ -120,6 +157,10 @@ const FETCH_PAGE_DESC =
 
 const SUBMIT_MENU_DESC =
 	'Submit your final, exhaustive menu extraction. Call this exactly once when done.';
+
+const SUBMIT_CORRECTIONS_DESC =
+	'Submit your corrections to the draft menu as operations. Call this exactly once when done. ' +
+	'An empty object approves the draft unchanged.';
 
 // Loose-but-guiding zod schema; the hard vocabulary/shape check is done by
 // validateSubmission (the scorer's CandidateSchema) inside the handler.
@@ -137,21 +178,65 @@ const submitInputSchema = {
 	)
 };
 
-/** Build the in-process MCP server exposing the two bench tools. */
-export function buildBenchMcpServer(store: SnapshotStore, state: ClaudeRunState) {
+// Loose-but-guiding, mirroring the OpenRouter PATCH_TOOLS JSON schema. Items
+// and `set` payloads stay loose objects so every shape question is answered by
+// applyCorrections/CandidateSchema, not pre-filtered here — a zod layer that
+// stripped an unknown `set` field would silently swallow the typo the
+// OpenRouter path reports as a retryable issue.
+const correctionsInputSchema = {
+	add: z
+		.array(z.looseObject({}))
+		.optional()
+		.describe('Items the draft missed, complete with all fields.'),
+	remove: z
+		.array(z.string())
+		.optional()
+		.describe('Names of draft items the source does not itemize, exactly as drafted.'),
+	update: z
+		.array(z.object({ name: z.string(), set: z.looseObject({}) }))
+		.optional()
+		.describe('Field-level fixes to draft items.'),
+	set_sources: z
+		.array(z.string())
+		.optional()
+		.describe('Replace the draft’s sources list entirely. Omit to keep it.'),
+	tag_menu: z
+		.array(z.enum(DIETARY_TAGS))
+		.optional()
+		.describe(
+			'Whole-venue dietary sweep: add these dietary tags to EVERY item on the menu (including ones you add). ' +
+				'Use when the source designates a claim venue-wide (e.g. a plant-based venue → ["vegan"]), instead of one update per item.'
+		)
+};
+
+/**
+ * Build the in-process MCP server exposing the two bench tools. When
+ * `patchPrevious` is set (a patch pass), submit_menu is REPLACED by
+ * submit_corrections bound to that draft — the same tool swap the OpenRouter
+ * backend makes with PATCH_TOOLS, so both backends serve one setup per harness.
+ */
+export function buildBenchMcpServer(
+	store: SnapshotStore,
+	state: ClaudeRunState,
+	patchPrevious?: CandidateMenu
+) {
 	const fetchPageTool = tool(
 		FETCH_PAGE_TOOL,
 		FETCH_PAGE_DESC,
 		{ url: z.string().describe('Absolute URL to fetch.') },
 		async ({ url }) => fetchPageToolResult(store, url)
 	);
-	const submitMenuTool = tool(SUBMIT_MENU_TOOL, SUBMIT_MENU_DESC, submitInputSchema, async (args) =>
-		submitToolResult(state, args)
-	);
+	const submitTool = patchPrevious
+		? tool(SUBMIT_CORRECTIONS_TOOL, SUBMIT_CORRECTIONS_DESC, correctionsInputSchema, async (args) =>
+				submitCorrectionsToolResult(state, patchPrevious, args)
+			)
+		: tool(SUBMIT_MENU_TOOL, SUBMIT_MENU_DESC, submitInputSchema, async (args) =>
+				submitToolResult(state, args)
+			);
 	return createSdkMcpServer({
 		name: MCP_SERVER_NAME,
 		version: '1.0.0',
-		tools: [fetchPageTool, submitMenuTool]
+		tools: [fetchPageTool, submitTool]
 	});
 }
 
@@ -280,7 +365,13 @@ export function buildClaudeOptions(
 	abortController: AbortController,
 	effort?: EffortLevel,
 	/** System prompt for this pass; defaults to the extraction prompt. */
-	systemPrompt: string = SYSTEM_PROMPT
+	systemPrompt: string = SYSTEM_PROMPT,
+	/**
+	 * The MCP tool allowlist; defaults to the extract set (fetch_page +
+	 * submit_menu). A patch pass passes CLAUDE_ALLOWED_PATCH_TOOLS so the
+	 * allowlist matches the tools its server actually registers.
+	 */
+	allowedTools: string[] = CLAUDE_ALLOWED_TOOLS
 ): Options {
 	return {
 		model,
@@ -293,7 +384,7 @@ export function buildClaudeOptions(
 		// on the same budget the OpenRouter backend spends as tool calls.
 		maxTurns: maxToolCalls,
 		tools: [],
-		allowedTools: CLAUDE_ALLOWED_TOOLS,
+		allowedTools,
 		disallowedTools: DISALLOWED_BUILTINS,
 		mcpServers: { [MCP_SERVER_NAME]: server },
 		strictMcpConfig: true,
@@ -320,6 +411,12 @@ export interface ClaudeAgentOpts {
 	systemPrompt?: string;
 	/** Opening user message; defaults to just handing over the entry URL. */
 	userPrompt?: string;
+	/**
+	 * When set, this is a PATCH pass: the model gets submit_corrections instead
+	 * of submit_menu, and its operations are applied to this candidate to
+	 * produce the pass's result — same contract as runAgent's `patchPrevious`.
+	 */
+	patchPrevious?: CandidateMenu;
 	/** Test seam; defaults to the real SDK `query()`. */
 	queryFn?: QueryFn;
 }
@@ -335,10 +432,11 @@ export interface ClaudeAgentOpts {
  * way.
  */
 export async function runClaudeAgent(opts: ClaudeAgentOpts): Promise<RunResult> {
-	const { model, store, entryUrl, maxToolCalls, transcript } = opts;
+	const { model, store, entryUrl, maxToolCalls, transcript, patchPrevious } = opts;
 	const queryFn = opts.queryFn ?? defaultQueryFn;
+	const submitToolName = patchPrevious ? SUBMIT_CORRECTIONS_TOOL : SUBMIT_MENU_TOOL;
 	const state = newRunState();
-	const server = buildBenchMcpServer(store, state);
+	const server = buildBenchMcpServer(store, state, patchPrevious);
 	const abortController = new AbortController();
 	const options = buildClaudeOptions(
 		server,
@@ -346,13 +444,17 @@ export async function runClaudeAgent(opts: ClaudeAgentOpts): Promise<RunResult> 
 		maxToolCalls,
 		abortController,
 		opts.effort,
-		opts.systemPrompt
+		opts.systemPrompt,
+		patchPrevious ? CLAUDE_ALLOWED_PATCH_TOOLS : CLAUDE_ALLOWED_TOOLS
 	);
 	const prompt = opts.userPrompt ?? `The restaurant’s website entry URL is: ${entryUrl}`;
 	// Same handlers the SDK server wraps, exposed via the seam for test drivers.
 	const tools: BenchToolHandlers = {
 		fetchPage: (url) => fetchPageToolResult(store, url),
-		submit: (payload) => submitToolResult(state, payload)
+		submit: (payload) =>
+			patchPrevious
+				? submitCorrectionsToolResult(state, patchPrevious, payload)
+				: submitToolResult(state, payload)
 	};
 
 	let toolCalls = 0;
@@ -396,7 +498,7 @@ export async function runClaudeAgent(opts: ClaudeAgentOpts): Promise<RunResult> 
 				break;
 			}
 			if (state.submitAttempts >= MAX_SUBMIT_ATTEMPTS && state.candidate === undefined) {
-				failureReason = `submit_menu failed validation ${MAX_SUBMIT_ATTEMPTS} times`;
+				failureReason = `${submitToolName} failed validation ${MAX_SUBMIT_ATTEMPTS} times`;
 				abortController.abort();
 				break;
 			}

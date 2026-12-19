@@ -285,8 +285,11 @@ an unknown target name, unknown field, or a post-patch duplicate name comes back
 as a validation issue for the model to retry, and the patched result must still
 pass the scorer's `CandidateSchema` - one source of truth for what an item is.
 On the first 180-item comparison the patch review pass was ~40% cheaper and ~2.3×
-faster than the full re-emission at equal quality. **OpenRouter backend only**
-(`--backend claude` exits 2: the Agent SDK path does not serve the tool).
+faster than the full re-emission at equal quality. Both backends support it: on
+`--backend claude` the in-process MCP server swaps `submit_menu` for a
+`submit_corrections` tool on the patch pass, backed by the SAME
+`applyCorrections` the OpenRouter path uses — one implementation of what a
+correction means, so cross-backend patch runs stay comparable.
 
 **What the review pass gets.** The previous pass's submitted `sources` + `items`,
 the entry URL, and the same `fetch_page` snapshot access - nothing else. It does

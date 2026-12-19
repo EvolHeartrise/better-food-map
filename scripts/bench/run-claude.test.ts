@@ -7,10 +7,13 @@ import { parseCli, requiresOpenRouterKey, type TranscriptEvent } from './run';
 import {
 	buildBenchMcpServer,
 	buildClaudeOptions,
+	CLAUDE_ALLOWED_PATCH_TOOLS,
+	CLAUDE_ALLOWED_TOOLS,
 	fetchPageToolResult,
 	mapSdkMessage,
 	newRunState,
 	runClaudeAgent,
+	submitCorrectionsToolResult,
 	submitToolResult,
 	type QueryFn
 } from './run-claude';
@@ -113,6 +116,58 @@ describe('submitToolResult', () => {
 		expect(state.submitAttempts).toBe(2);
 		// sanitation stripped the trailing quote/comma/space down to the period.
 		expect(state.candidate?.items[0].description).toBe('Stuffed with potatoes, peas and paneer.');
+	});
+});
+
+describe('submitCorrectionsToolResult', () => {
+	const draft = {
+		sources: ['https://x.com/menu'],
+		items: [
+			{ name: 'Samosa', description: null, tags: [], optional_tags: [], price: 3.99 },
+			{ name: 'Chai', description: null, tags: [], optional_tags: [], price: 2.5 }
+		]
+	};
+
+	test('applies ops to the draft and captures the patched, sanitized result', () => {
+		const state = newRunState();
+		const result = submitCorrectionsToolResult(state, draft, {
+			remove: ['Chai'],
+			update: [{ name: 'Samosa', set: { description: "Crisp pastry.', " } }],
+			add: [{ name: 'Lassi', description: null, tags: [], optional_tags: [], price: 4 }],
+			tag_menu: ['vegetarian']
+		});
+		expect(result.isError).toBeUndefined();
+		expect(toolResultValue(result)).toEqual({ ok: true });
+		expect(state.done).toBe(true);
+		expect(state.submitAttempts).toBe(1);
+		const items = state.candidate?.items ?? [];
+		expect(items.map((i) => i.name)).toEqual(['Samosa', 'Lassi']);
+		// sanitation stripped the trailing quote/comma/space; the sweep tagged both.
+		expect(items[0].description).toBe('Crisp pastry.');
+		expect(items.every((i) => i.tags.includes('vegetarian'))).toBe(true);
+	});
+
+	test('an empty object approves the draft unchanged', () => {
+		const state = newRunState();
+		const result = submitCorrectionsToolResult(state, draft, {});
+		expect(toolResultValue(result)).toEqual({ ok: true });
+		expect(state.candidate).toEqual(draft);
+		// The draft itself must never be mutated — it is pass 1's recorded output.
+		expect(state.candidate).not.toBe(draft);
+	});
+
+	test('a bad op comes back as issues for retry, exactly like submit_menu', () => {
+		const state = newRunState();
+		const bad = submitCorrectionsToolResult(state, draft, {
+			update: [{ name: 'Not On The Draft', set: { price: 1 } }]
+		});
+		expect(bad.isError).toBe(true);
+		const value = toolResultValue(bad) as { ok: boolean; issues: string[] };
+		expect(value.ok).toBe(false);
+		expect(value.issues[0]).toContain('no draft item has that name');
+		expect(state.done).toBe(false);
+		expect(state.submitAttempts).toBe(1);
+		expect(state.candidate).toBeUndefined();
 	});
 });
 
@@ -406,6 +461,106 @@ describe('runClaudeAgent (injected queryFn)', () => {
 		});
 	});
 
+	test('a patch pass applies submit_corrections to the previous candidate', async () => {
+		await withStoreAsync(async (store) => {
+			const transcript: TranscriptEvent[] = [];
+			const draft = {
+				sources: ['https://x.com/menu'],
+				items: [
+					{ name: 'Samosa', description: null, tags: [], optional_tags: [], price: 3.99 },
+					{ name: 'Phantom Dish', description: null, tags: [], optional_tags: [], price: 1 }
+				]
+			};
+			const corrections = { remove: ['Phantom Dish'], tag_menu: ['vegan'] };
+			const queryFn: QueryFn = async function* ({ tools }) {
+				yield sdkMsg({
+					type: 'assistant',
+					message: {
+						content: [
+							{
+								type: 'tool_use',
+								id: 'tu_0',
+								name: 'mcp__bench__submit_corrections',
+								input: corrections
+							}
+						],
+						usage: { input_tokens: 5, output_tokens: 3 }
+					}
+				});
+				const result = tools.submit(corrections);
+				yield sdkMsg({
+					type: 'user',
+					message: {
+						content: [{ type: 'tool_result', tool_use_id: 'tu_0', content: result.content[0].text }]
+					}
+				});
+			};
+			const result = await runClaudeAgent({
+				model: 'claude-test',
+				store,
+				entryUrl: 'https://x.com/',
+				maxToolCalls: 40,
+				transcript,
+				patchPrevious: draft,
+				queryFn
+			});
+			expect(result.status).toBe('scored');
+			expect(result.candidate?.items.map((i) => i.name)).toEqual(['Samosa']);
+			expect(result.candidate?.items[0].tags).toEqual(['vegan']);
+			// The transcript names the tool the same way the OpenRouter path does.
+			const call = transcript.find((e) => e.type === 'tool_call');
+			expect(call?.name).toBe('submit_corrections');
+		});
+	});
+
+	test('a patch pass that exhausts its attempts names submit_corrections in the failure', async () => {
+		await withStoreAsync(async (store) => {
+			const draft = {
+				sources: ['https://x.com/menu'],
+				items: [{ name: 'Samosa', description: null, tags: [], optional_tags: [], price: 3.99 }]
+			};
+			const bad = { update: [{ name: 'Nope', set: { price: 1 } }] };
+			const queryFn: QueryFn = async function* ({ tools }) {
+				for (let n = 0; n < 3; n += 1) {
+					yield sdkMsg({
+						type: 'assistant',
+						message: {
+							content: [
+								{
+									type: 'tool_use',
+									id: `tu_${n}`,
+									name: 'mcp__bench__submit_corrections',
+									input: bad
+								}
+							],
+							usage: { input_tokens: 1, output_tokens: 1 }
+						}
+					});
+					const result = tools.submit(bad);
+					yield sdkMsg({
+						type: 'user',
+						message: {
+							content: [
+								{ type: 'tool_result', tool_use_id: `tu_${n}`, content: result.content[0].text }
+							]
+						}
+					});
+				}
+			};
+			const result = await runClaudeAgent({
+				model: 'claude-test',
+				store,
+				entryUrl: 'https://x.com/',
+				maxToolCalls: 40,
+				transcript: [],
+				patchPrevious: draft,
+				queryFn
+			});
+			expect(result.status).toBe('failed');
+			expect(result.failureReason).toBe('submit_corrections failed validation 3 times');
+		});
+	});
+
 	test('a run that never submits fails with a reason', async () => {
 		await withStoreAsync(async (store) => {
 			const transcript: TranscriptEvent[] = [];
@@ -440,6 +595,30 @@ describe('buildClaudeOptions effort wiring', () => {
 			expect('effort' in buildClaudeOptions(server, 'claude-sonnet-5', 40, ac)).toBe(false);
 		});
 	});
+
+	test('allowlist defaults to the extract tools; a patch pass swaps the submit tool', () => {
+		withStore((store) => {
+			const server = buildBenchMcpServer(store, newRunState());
+			const ac = new AbortController();
+			expect(buildClaudeOptions(server, 'claude-sonnet-5', 40, ac).allowedTools).toEqual(
+				CLAUDE_ALLOWED_TOOLS
+			);
+			const patch = buildClaudeOptions(
+				server,
+				'claude-sonnet-5',
+				40,
+				ac,
+				undefined,
+				undefined,
+				CLAUDE_ALLOWED_PATCH_TOOLS
+			);
+			expect(patch.allowedTools).toEqual([
+				'mcp__bench__fetch_page',
+				'mcp__bench__submit_corrections'
+			]);
+			expect(patch.allowedTools).not.toContain('mcp__bench__submit_menu');
+		});
+	});
 });
 
 describe('CLI backend parsing', () => {
@@ -461,5 +640,20 @@ describe('CLI backend parsing', () => {
 		const cli = parseCli(['bench/tasks/x', '--model', 'm', '--backend', 'bogus']);
 		expect('error' in cli).toBe(true);
 		if ('error' in cli) expect(cli.error).toContain('backend');
+	});
+
+	test('accepts two-pass-patch on the claude backend', () => {
+		const cli = parseCli([
+			'bench/tasks/x',
+			'--model',
+			'claude-sonnet-5',
+			'--backend',
+			'claude',
+			'--harness',
+			'two-pass-patch'
+		]);
+		if ('error' in cli) throw new Error(cli.error);
+		expect(cli.harness).toBe('two-pass-patch');
+		expect(cli.backend).toBe('claude');
 	});
 });
