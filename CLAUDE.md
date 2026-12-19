@@ -2,7 +2,7 @@
 
 - **Language**: TypeScript
 - **Package Manager**: bun
-- **Add-ons**: prettier, eslint, mcp
+- **Add-ons**: prettier, eslint
 
 ---
 
@@ -12,7 +12,7 @@
 
 - **SvelteKit config lives in `vite.config.ts`, not `svelte.config.js`.** Since `@sveltejs/kit` 2.62 the kit/compiler config is passed straight to the `sveltekit({...})` plugin, and any `svelte.config.js` is ignored — do not create one. The `kit` options (`adapter`, `experimental.remoteFunctions: true`) and `compilerOptions` (`experimental.async: true`, needed for top-level `await` in components) sit at the **top level** of the plugin options (no `kit:` wrapper). Server-only deps like `bun:sqlite` go in `ssr.external` + `optimizeDeps.exclude`.
 
-- **Don't trust training-cutoff knowledge for Svelte/SvelteKit config — it moves fast.** Pull the latest docs via the Svelte MCP server (`list-sections` → `get-documentation`) before changing framework config, and run new Svelte components through `svelte-autofixer` until it's clean.
+- **Don't trust training-cutoff knowledge for Svelte/SvelteKit config — it moves fast.** Pull the latest docs from svelte.dev before changing framework config.
 
 - **User-facing strings live in the message catalog, never as literals.** Every string a user can see — in components, `+error.svelte`/`<svelte:head>`, remote functions, `+page.server.ts` loads and `+server.ts` endpoints — goes in `messages/en-US.json` (the base catalog — there is no plain `en`) + every other `messages/*.json` (keep the key sets identical across all locales) and is called via `import { m } from '$lib/paraglide/messages'` (`m.*()` and `getLocale()` resolve the caller's locale server-side too, per the `localize` hook). DB content (venue/item names, descriptions, addresses) and tag/category ids are data, not UI copy — never translate them. Internal/dev-facing errors (valibot `v.check`, `db-write.ts`, sitemap 404) stay English. The public browse tree (`/[country]/…`, `/places`) and the sitemaps are a deliberate English **crawl surface**: they send `Cache-Control: public`, so the `localize` hook (`isPublicEnglishSurface`) pins them to the base locale — a per-request locale on a shared-cached response would be edge-cached from the first visitor and served to everyone, crawlers included, as the wrong `<html lang>` over English content.
 
@@ -47,29 +47,3 @@
 - **Keep a menu's `sources` FEW and user-friendly — provenance, not a scrape log.** A menu's sources are the handful of links a human opens to trust its food data, shown behind the venue panel's "N Sources" button. Cite the canonical browsable pages (usually 1–3): the official menu / nutrition / allergen page, plus at most one aggregator (Uber Eats/DoorDash) or a nutrition PDF when it corroborates something the official page lacks. **Never cite one URL per item, and never cite a raw API/ordering endpoint** (`…/api/…`, `…/apiproxy/…`, `?fuseaction=order`) — per-item and API links read as noise and build no trust. When the menu data comes from a JSON/ordering feed behind a JS-rendered page, cite the public page a reader can open and bank the feed endpoint in `refresh_notes` instead (the API is how you RE-FETCH, not how a reader VERIFIES). Use `update_menu`'s `sources` (replace) to slim an over-cited menu.
 
 - **Permanently-closed venues are recorded, never silently skipped.** OSM staging data is stale, so a fraction of `search_poi` candidates are venues that have since closed. Two layers keep them from wasting research time: (1) `osm:extract` drops POIs OSM itself marks closed (`disused=yes`/`opening_hours=off`/lifecycle-prefixed tags — `isClosed` in `scripts/osm/map-feature.ts`); (2) for a venue that's still live-tagged in OSM but you **verify** is closed (Yelp/Google "permanently closed", dead site, closure notice), record it instead of moving on — a closed record is hidden from the map but still blocks re-suggestion and re-creation, so it never costs research time again. **Check open/closed BEFORE researching a full menu.** When adding a venue **not yet on the map** that you confirm is closed, call `create_locations` with a `closed_reason` (the evidence) and **no** `menu_items` — a born-closed tombstone. When a venue **already on the map** closes, call `close_location` (id + reason) — a soft-delete that **preserves the venue's user likes** for analysis; never `delete_locations` a real venue that has likes/history (delete is only for a mistaken/duplicate row). Reopen with `close_location … reopen: true`. Soft-delete lives on `locations.closed_at`/`closed_reason` (migration 0015).
-
----
-
-You are able to use the Svelte MCP server, where you have access to comprehensive Svelte 5 and SvelteKit documentation. Here's how to use the available tools effectively:
-
-## Available Svelte MCP Tools:
-
-### 1. list-sections
-
-Use this FIRST to discover all available documentation sections. Returns a structured list with titles, use_cases, and paths.
-When asked about Svelte or SvelteKit topics, ALWAYS use this tool at the start of the chat to find relevant sections.
-
-### 2. get-documentation
-
-Retrieves full documentation content for specific sections. Accepts single or multiple sections.
-After calling the list-sections tool, you MUST analyze the returned documentation sections (especially the use_cases field) and then use the get-documentation tool to fetch ALL documentation sections that are relevant for the user's task.
-
-### 3. svelte-autofixer
-
-Analyzes Svelte code and returns issues and suggestions.
-You MUST use this tool whenever writing Svelte code before sending it to the user. Keep calling it until no issues or suggestions are returned.
-
-### 4. playground-link
-
-Generates a Svelte Playground link with the provided code.
-After completing the code, ask the user if they want a playground link. Only call this tool after user confirmation and NEVER if code was written to files in their project.

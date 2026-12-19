@@ -1,11 +1,5 @@
 {
 	"mcpServers": {
-		"svelte": {
-			"type": "stdio",
-			"command": "npx",
-			"env": {},
-			"args": ["-y", "@sveltejs/mcp"]
-		},
 		"food-db": {
 			"type": "stdio",
 			"command": "bun",
