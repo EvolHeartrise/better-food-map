@@ -550,8 +550,7 @@ export function stripTrailingJunk(text: string): string {
 }
 
 export type SubmitResult =
-	| { ok: true; candidate: v.InferOutput<typeof CandidateSchema> }
-	| { ok: false; issues: string[] };
+	{ ok: true; candidate: v.InferOutput<typeof CandidateSchema> } | { ok: false; issues: string[] };
 
 /**
  * Deterministic tail cleanup of leaked list-delimiter junk on a validated

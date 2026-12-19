@@ -2907,17 +2907,15 @@ const osmTools = [
 			const warnings: string[] = [];
 			let created = 0;
 			for (let i = 0; i < toImport.length; i += CHUNK) {
-				const items = toImport.slice(i, i + CHUNK).map(
-					(poi): CreateLocationInput => ({
-						name: input.location_name,
-						osm_id: poi.osm_id,
-						category: input.category,
-						phone: poi.phone,
-						website: poi.website ?? input.website ?? null,
-						brand_id: input.brand_id,
-						menu_id: input.menu_id
-					})
-				);
+				const items = toImport.slice(i, i + CHUNK).map((poi): CreateLocationInput => ({
+					name: input.location_name,
+					osm_id: poi.osm_id,
+					category: input.category,
+					phone: poi.phone,
+					website: poi.website ?? input.website ?? null,
+					brand_id: input.brand_id,
+					menu_id: input.menu_id
+				}));
 				let res: CreateLocationsResult;
 				try {
 					res = await createLocationsBatch(getDb(), getOsmStore(), items, {

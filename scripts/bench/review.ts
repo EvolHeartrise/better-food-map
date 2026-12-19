@@ -50,8 +50,7 @@ const MENU_HINT =
 export type FileChoice = 'draft' | 'data';
 
 export type FileResolution =
-	| { ok: true; file: FileChoice; path: string }
-	| { ok: false; error: string };
+	{ ok: true; file: FileChoice; path: string } | { ok: false; error: string };
 
 /**
  * Resolve which gold file to review. An explicit `--file` requires that file to

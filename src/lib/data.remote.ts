@@ -35,9 +35,8 @@ export const getMapCells = query(MapCellsQuerySchema, runMapCellsQuery);
  * Schema and handler live in $lib/server/location-data, shared with the
  * GET /api/v1/locations/[id] endpoint.
  */
-export const getLocationData = query(
-	getLocationDataSchema,
-	(id): Promise<MapData<Item>> => getLocationDataById(id)
+export const getLocationData = query(getLocationDataSchema, (id): Promise<MapData<Item>> =>
+	getLocationDataById(id)
 );
 
 /**
@@ -57,6 +56,6 @@ export const getStats = query((): Promise<MapStats> => getCachedStats());
  * live in $lib/server/user-location (resolveUserLocation), shared with the
  * GET /api/v1/user-location endpoint.
  */
-export const getUserLocation = query(
-	async (): Promise<{ lat: number; lng: number } | null> => resolveUserLocation()
+export const getUserLocation = query(async (): Promise<{ lat: number; lng: number } | null> =>
+	resolveUserLocation()
 );
