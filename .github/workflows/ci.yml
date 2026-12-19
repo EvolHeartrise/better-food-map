@@ -22,7 +22,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Check formatting (bun fmt)
         run: bun run format:check
-      - name: Lint (oxlint + eslint)
+      - name: Lint (bun lint + eslint)
         run: bun run lint
       # Bench data lives outside git (see scripts/bench/README.md); this skips
       # cleanly when bench/tasks is absent and activates if bench data lands.

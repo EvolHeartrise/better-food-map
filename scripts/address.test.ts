@@ -31,7 +31,7 @@ describe('formatAddress', () => {
 				street: '  5 Main St ',
 				city: 'Hope',
 				region: 'BC',
-				postcode: '' as unknown as null
+				postcode: ''
 			})
 		).toBe('5 Main St, Hope, BC');
 	});

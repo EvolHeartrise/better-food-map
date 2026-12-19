@@ -344,32 +344,31 @@ describe('runAgent prompt injection', () => {
 });
 
 describe('formatPassDelta', () => {
-	const report = (over: Partial<ScoreReport> = {}): ScoreReport =>
-		({
-			gold_items: 10,
-			candidate_items: 10,
-			matched: 10,
-			item_recall: 1,
-			item_precision: 1,
-			missed_items: [],
-			hallucinated_items: [],
-			tag_precision: 1,
-			tag_recall: 1,
-			optional_tag_precision: 1,
-			optional_tag_recall: 1,
-			tag_false_positives: [],
-			price_accuracy: 1,
-			price_mismatches: [],
-			description_accuracy: 1,
-			description_mismatches: [],
-			warning_accuracy: 1,
-			missing_warnings: [],
-			spurious_warnings: [],
-			source_recall: 1,
-			source_precision: 1,
-			ignored_sources: [],
-			...over
-		}) as ScoreReport;
+	const report = (over: Partial<ScoreReport> = {}): ScoreReport => ({
+		gold_items: 10,
+		candidate_items: 10,
+		matched: 10,
+		item_recall: 1,
+		item_precision: 1,
+		missed_items: [],
+		hallucinated_items: [],
+		tag_precision: 1,
+		tag_recall: 1,
+		optional_tag_precision: 1,
+		optional_tag_recall: 1,
+		tag_false_positives: [],
+		price_accuracy: 1,
+		price_mismatches: [],
+		description_accuracy: 1,
+		description_mismatches: [],
+		warning_accuracy: 1,
+		missing_warnings: [],
+		spurious_warnings: [],
+		source_recall: 1,
+		source_precision: 1,
+		ignored_sources: [],
+		...over
+	});
 
 	test('reports a gain as a signed percentage-point delta', () => {
 		const out = formatPassDelta(report({ item_recall: 0.8 }), report({ item_recall: 0.9 }));

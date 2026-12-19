@@ -54,10 +54,10 @@ export function resolveLocation<I extends MapItem>(
 			if (override?.available === false) continue; // not served at this branch
 			// Reuse the shared item object unless this branch overrides its price.
 			// A price override only applies to the full detail shape — the lean
-			// viewport items carry no price to override. The cast is sound: the
-			// spread copies I and rewrites `price`, which Item types number|null.
+			// viewport items carry no price to override. The spread copies I and
+			// rewrites `price`, which Item types number|null, so it is still an I.
 			if (override !== undefined && override.price !== null && 'price' in menuItem) {
-				menu.push({ ...menuItem, price: override.price } as I);
+				menu.push({ ...menuItem, price: override.price });
 			} else {
 				menu.push(menuItem);
 			}

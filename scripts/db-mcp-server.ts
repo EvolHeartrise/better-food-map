@@ -3229,9 +3229,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 		inputSchema: inputSchemaFor(t.schema),
 		// Advertised only for the tools that declare one (object-returning); the JSON
 		// Schema shares the same valibot→JSON helper, so it stays open/permissive.
-		...(t.outputSchema
-			? { outputSchema: inputSchemaFor(t.outputSchema) as Tool['outputSchema'] }
-			: {}),
+		...(t.outputSchema ? { outputSchema: inputSchemaFor(t.outputSchema) } : {}),
 		...(t.annotations ? { annotations: t.annotations } : {})
 	}))
 }));

@@ -14,7 +14,7 @@
 // inline versions these replaced.
 // ---------------------------------------------------------------------------
 
-import { type D1Like, type Source } from '../../src/lib/server/db';
+import { type D1Like } from '../../src/lib/server/db';
 import {
 	assertBrandMenuRefs,
 	existingIds,
@@ -506,7 +506,7 @@ export async function createLocationsBatch(
 			currency: it.currency,
 			// Provenance is menu-level: the venue's `sources` cite its private menu (built
 			// from the inline items above); ignored when there are no items / no menu.
-			...(menuItems.length ? { menuSources: normalizeSources(it.sources) as Source[] } : {}),
+			...(menuItems.length ? { menuSources: normalizeSources(it.sources) } : {}),
 			// A born-closed tombstone: stamp closed_at now so it's hidden from the map yet
 			// still blocks re-creation / search_poi re-suggestion (migration 0015).
 			...(it.closed_reason ? { closed_at: Date.now(), closed_reason: it.closed_reason } : {}),

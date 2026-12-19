@@ -671,7 +671,7 @@ export function applyCorrections(
 	}
 
 	for (const item of ops.add ?? []) {
-		result.items.push(item as Record<string, unknown>);
+		result.items.push(item);
 	}
 
 	if (ops.set_sources !== undefined) result.sources = ops.set_sources;

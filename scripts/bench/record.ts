@@ -119,7 +119,7 @@ function attachRecorder(context: BrowserContext, store: SnapshotStore, warnings:
 			} catch {
 				// 3xx / 204 / aborted — no body available, record the exchange anyway
 			}
-			const headers = await response.allHeaders().catch(() => ({}) as Record<string, string>);
+			const headers = await response.allHeaders().catch((): Record<string, string> => ({}));
 			try {
 				store.put({
 					method: req.method(),
