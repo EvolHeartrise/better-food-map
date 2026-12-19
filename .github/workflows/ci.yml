@@ -20,7 +20,7 @@ jobs:
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
-      - name: Check formatting (oxfmt)
+      - name: Check formatting (bun fmt)
         run: bun run format:check
       - name: Lint (oxlint + eslint)
         run: bun run lint

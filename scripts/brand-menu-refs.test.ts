@@ -46,22 +46,22 @@ async function chainFixture(db: ReturnType<typeof freshDb>, name = 'Subway') {
 test('accepts a shared menu passed with its own brand', async () => {
 	const db = freshDb();
 	const { brandId, menuId } = await chainFixture(db);
-	expect(assertBrandMenuRefs(db, brandId, menuId)).resolves.toBeUndefined();
+	await expect(assertBrandMenuRefs(db, brandId, menuId)).resolves.toBeUndefined();
 });
 
 test('accepts detaching and brand-only references', async () => {
 	const db = freshDb();
 	const { brandId } = await chainFixture(db);
-	expect(assertBrandMenuRefs(db, null, null)).resolves.toBeUndefined();
-	expect(assertBrandMenuRefs(db, undefined, undefined)).resolves.toBeUndefined();
-	expect(assertBrandMenuRefs(db, brandId, undefined)).resolves.toBeUndefined();
+	await expect(assertBrandMenuRefs(db, null, null)).resolves.toBeUndefined();
+	await expect(assertBrandMenuRefs(db, undefined, undefined)).resolves.toBeUndefined();
+	await expect(assertBrandMenuRefs(db, brandId, undefined)).resolves.toBeUndefined();
 });
 
 test('rejects a missing brand or menu', async () => {
 	const db = freshDb();
 	const { brandId, menuId } = await chainFixture(db);
-	expect(assertBrandMenuRefs(db, 'nope', menuId)).rejects.toThrow('No brand with id');
-	expect(assertBrandMenuRefs(db, brandId, 'nope')).rejects.toThrow('No menu with id');
+	await expect(assertBrandMenuRefs(db, 'nope', menuId)).rejects.toThrow('No brand with id');
+	await expect(assertBrandMenuRefs(db, brandId, 'nope')).rejects.toThrow('No menu with id');
 });
 
 test("rejects an independent venue's private menu (issue #85)", async () => {
@@ -72,17 +72,17 @@ test("rejects an independent venue's private menu (issue #85)", async () => {
 	const privateMenuId = (await getLocationById(db, locId))?.menu_id;
 	expect(privateMenuId).toBeTruthy();
 	// Rejected both with a brand and without — a private menu is never attachable.
-	expect(assertBrandMenuRefs(db, brandId, privateMenuId)).rejects.toThrow('private menu');
-	expect(assertBrandMenuRefs(db, undefined, privateMenuId)).rejects.toThrow('private menu');
+	await expect(assertBrandMenuRefs(db, brandId, privateMenuId)).rejects.toThrow('private menu');
+	await expect(assertBrandMenuRefs(db, undefined, privateMenuId)).rejects.toThrow('private menu');
 });
 
 test('rejects a shared menu passed without its brand (cross-brand escape, issue #85)', async () => {
 	const db = freshDb();
 	const { menuId } = await chainFixture(db);
-	expect(assertBrandMenuRefs(db, undefined, menuId)).rejects.toThrow(
+	await expect(assertBrandMenuRefs(db, undefined, menuId)).rejects.toThrow(
 		'pass that brand_id together with menu_id'
 	);
-	expect(assertBrandMenuRefs(db, null, menuId)).rejects.toThrow(
+	await expect(assertBrandMenuRefs(db, null, menuId)).rejects.toThrow(
 		'pass that brand_id together with menu_id'
 	);
 });
@@ -91,7 +91,7 @@ test("rejects another brand's shared menu", async () => {
 	const db = freshDb();
 	const { menuId } = await chainFixture(db, 'Subway');
 	const { brandId: otherBrand } = await chainFixture(db, 'Quiznos');
-	expect(assertBrandMenuRefs(db, otherBrand, menuId)).rejects.toThrow('belongs to brand');
+	await expect(assertBrandMenuRefs(db, otherBrand, menuId)).rejects.toThrow('belongs to brand');
 });
 
 test('countMenuItems counts the menu items (0 for empty or missing menus)', async () => {

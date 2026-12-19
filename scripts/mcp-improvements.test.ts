@@ -600,22 +600,26 @@ test('updateItems merge ops enforce the course-tag invariants', async () => {
 	]);
 
 	// Removing the last course tag is rejected (nothing is written).
-	expect(updateItems(db, [{ id, removeTags: ['drink'] }])).rejects.toThrow(/last course tag/);
+	await expect(updateItems(db, [{ id, removeTags: ['drink'] }])).rejects.toThrow(/last course tag/);
 
 	// Swapping the course tag in one patch is fine.
 	await updateItems(db, [{ id, removeTags: ['drink'], addTags: ['dessert'] }]);
 	expect(((await getItemById(db, id))?.tags ?? []).map((t) => t.id)).toEqual(['dessert']);
 
 	// "food" cannot end up combined with dessert/drink via a merge add.
-	expect(updateItems(db, [{ id, addTags: ['food'] }])).rejects.toThrow(/neither dessert nor drink/);
+	await expect(updateItems(db, [{ id, addTags: ['food'] }])).rejects.toThrow(
+		/neither dessert nor drink/
+	);
 
 	// A course tag can never be linked optional.
-	expect(updateItems(db, [{ id, addOptionalTags: ['drink'] }])).rejects.toThrow(
+	await expect(updateItems(db, [{ id, addOptionalTags: ['drink'] }])).rejects.toThrow(
 		/never be optional/
 	);
 
 	// Mixing replace sets and merge ops in one patch is rejected.
-	expect(updateItems(db, [{ id, tags: ['food'], addTags: ['vegan'] }])).rejects.toThrow(/not both/);
+	await expect(updateItems(db, [{ id, tags: ['food'], addTags: ['vegan'] }])).rejects.toThrow(
+		/not both/
+	);
 });
 
 test('updateItems warns when a replace-path patch drops a dietary tag', async () => {

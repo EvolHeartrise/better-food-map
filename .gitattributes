@@ -1,5 +1,5 @@
 # Normalize line endings to LF for all text files.
-# Keeps oxfmt (LF) and Linux CI consistent with the Windows working tree.
+# Keeps bun fmt (LF) and Linux CI consistent with the Windows working tree.
 * text=auto eol=lf
 
 # Lockfiles and binary assets

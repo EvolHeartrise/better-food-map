@@ -97,7 +97,9 @@ test('skip_invalid=false is all-or-nothing: one invalid row writes nothing', asy
 		{ name: 'Bad', ...ADDR }
 	];
 
-	expect(createLocationsBatch(db, noStore, items)).rejects.toThrow(/1 of 2 item\(s\) are invalid/);
+	await expect(createLocationsBatch(db, noStore, items)).rejects.toThrow(
+		/1 of 2 item\(s\) are invalid/
+	);
 	expect(await countLocations(db)).toBe(0);
 });
 

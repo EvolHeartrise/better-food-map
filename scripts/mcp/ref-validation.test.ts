@@ -124,20 +124,22 @@ async function seed(db: D1Like) {
 test('item move to a nonexistent menu is rejected with a clear error', async () => {
 	const db = freshDb();
 	await seed(db);
-	expect(assertItemMenuMoves(db, [{ id: 'item-a', menu_id: 'no-such-menu' }])).rejects.toThrow(
-		'Item patch "item-a": no menu with id "no-such-menu"'
-	);
+	await expect(
+		assertItemMenuMoves(db, [{ id: 'item-a', menu_id: 'no-such-menu' }])
+	).rejects.toThrow('Item patch "item-a": no menu with id "no-such-menu"');
 });
 
 test("item move to another venue's private menu is rejected", async () => {
 	const db = freshDb();
 	const { indieItemId } = await seed(db);
 	// A shared chain item aimed at a venue's private menu…
-	expect(assertItemMenuMoves(db, [{ id: 'item-a', menu_id: 'pm-indie-1' }])).rejects.toThrow(
+	await expect(assertItemMenuMoves(db, [{ id: 'item-a', menu_id: 'pm-indie-1' }])).rejects.toThrow(
 		'Item patch "item-a": menu "pm-indie-1" is another venue\'s PRIVATE menu'
 	);
 	// …and one venue's item aimed at ANOTHER venue's private menu.
-	expect(assertItemMenuMoves(db, [{ id: indieItemId, menu_id: 'pm-indie-2' }])).rejects.toThrow(
+	await expect(
+		assertItemMenuMoves(db, [{ id: indieItemId, menu_id: 'pm-indie-2' }])
+	).rejects.toThrow(
 		`Item patch "${indieItemId}": menu "pm-indie-2" is another venue's PRIVATE menu`
 	);
 });
@@ -145,11 +147,11 @@ test("item move to another venue's private menu is rejected", async () => {
 test("item move to another brand's shared menu is rejected", async () => {
 	const db = freshDb();
 	const { indieItemId } = await seed(db);
-	expect(assertItemMenuMoves(db, [{ id: 'item-a', menu_id: 'menu-b' }])).rejects.toThrow(
+	await expect(assertItemMenuMoves(db, [{ id: 'item-a', menu_id: 'menu-b' }])).rejects.toThrow(
 		'would change its owning brand to "brand-b"'
 	);
 	// A private venue item cannot join a chain menu either.
-	expect(assertItemMenuMoves(db, [{ id: indieItemId, menu_id: 'menu-a1' }])).rejects.toThrow(
+	await expect(assertItemMenuMoves(db, [{ id: indieItemId, menu_id: 'menu-a1' }])).rejects.toThrow(
 		'would change its owning brand to "brand-a"'
 	);
 });
