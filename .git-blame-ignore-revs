@@ -1,2 +1,5 @@
 # style: bun fmt (oxfmt -> bun fmt reformat)
 4cfdb624dc3274ac88be395e96d8bb47dcc4d33c
+
+# style: bun fmt (Bun 1.5 formatter switch)
+40d37f1072f1507bedbdeb02101b5b2197f5e8ae
